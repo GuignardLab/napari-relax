@@ -12,7 +12,6 @@ from typing import TYPE_CHECKING
 
 from magicgui import widgets
 from qtpy.QtWidgets import (
-    QApplication,
     QComboBox,
     QStackedWidget,
     QVBoxLayout,
@@ -90,12 +89,12 @@ class ReLAXWidget(QWidget):
             self.layout().addWidget(
                 self.module.__overall_widget__(self.viewer)
             )
-        screen = QApplication.primaryScreen()
-        dpi = screen.logicalDotsPerInch()
-        scale = dpi / 96
-        font = self.font()
-        font.setPointSizeF(font.pointSizeF() * scale)
-        self.setFont(font)
+        # screen = QApplication.primaryScreen()
+        # dpi = screen.logicalDotsPerInch()
+        # scale = dpi / 96
+        # font = self.font()
+        # font.setPointSizeF(font.pointSizeF() * scale)
+        # self.setFont(font)
         layout.addStretch(1)
 
 
