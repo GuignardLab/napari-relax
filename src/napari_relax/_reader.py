@@ -233,10 +233,10 @@ def initial_loading(
             c_id += 1
 
     here_to_lT = {v: k for k, v in lT_to_here.items()}
-    barycenter = data[:, -3:].mean(axis=0)
-    if recentering:
-        data[:, -3:] -= barycenter
-        data[:, -3:] = data[:, -3:] / scale
+    barycenter = data[:, 2:].mean(axis=0)
+    # if recentering:
+    data[:, 2:] -= barycenter
+    data[:, 2:] = data[:, 2:] / scale
 
     clone = np.zeros(len(data))
     roots = lT.roots
