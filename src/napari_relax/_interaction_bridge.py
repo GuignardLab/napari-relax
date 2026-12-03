@@ -478,7 +478,6 @@ class TracksAdapter(LayerAdapter):
             self.layer.refresh()
 
 
-
 class InteractionBridge:
     """
     Coordinator for multi-layer lineage interactions with state management.
@@ -668,7 +667,10 @@ class InteractionBridge:
             if layer_type in self.adapters:
                 adapter = self.adapters[layer_type]
                 # For 3D interaction, we need to handle ray intersections
-                if hasattr(adapter, "get_node_at_3d_position"):
+                if (
+                    hasattr(adapter, "get_node_at_3d_position")
+                    and len(self.viewer.dims.displayed) == 3
+                ):
                     result = adapter.get_node_at_3d_position(
                         position, view_direction, dims_displayed
                     )
