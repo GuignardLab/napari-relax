@@ -363,11 +363,18 @@ class TestInteractionBridge:
 
     def test_find_node_prefers_points(self):
         bridge = InteractionBridge()
+
+        bridge.viewer = MagicMock()
+        bridge.viewer.dims.displayed = (1, 2, 3)
+
         points = MagicMock()
         points.get_node_at_3d_position.return_value = 7
+
         surface = MagicMock(spec=SurfaceAdapter)
         surface.get_node_at_position.return_value = 9
+
         bridge.adapters = {"surface": surface, "points": points}
+
         assert bridge.find_node_at_position(np.zeros(4), None, None) == (
             points.layer,
             7,
@@ -375,6 +382,8 @@ class TestInteractionBridge:
 
     def test_find_node_falls_back_to_other_layers(self):
         bridge = InteractionBridge()
+        bridge.viewer = MagicMock()
+        bridge.viewer.dims.displayed = (1, 2, 3)
         points = MagicMock()
         points.get_node_at_3d_position.return_value = None
         surface = MagicMock(spec=SurfaceAdapter)
