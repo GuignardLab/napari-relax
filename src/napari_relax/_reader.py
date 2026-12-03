@@ -236,7 +236,7 @@ def initial_loading(
     barycenter = data[:, 2:].mean(axis=0)
     if recentering:
         data[:, 2:] -= barycenter
-        data[:, 2:] = data[:, 2:] / scale
+    data[:, 2:] = data[:, 2:] / scale
 
     clone = np.zeros(len(data))
     roots = lT.roots
