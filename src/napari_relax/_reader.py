@@ -370,7 +370,7 @@ def layer_preparation(
         the LineageTree has meshes.
     """
     initial_spatial_data = initial_loading(
-        lT, parameters.get("rescale"), parameters.get("recenter")
+        lT, parameters.get("rescale"), parameters.get("recenter", True)
     )
 
     if Path(points_layer_name).exists():
