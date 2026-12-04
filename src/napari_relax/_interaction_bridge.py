@@ -178,7 +178,9 @@ class PointsAdapter(LayerAdapter):
             position[1:], k=1
         )  # Skip time dimension
 
-        if distances < 50:  # Distance threshold for clicking
+        if (
+            distances < next(iter(self.layer.size)) * 3 / 4
+        ):  # Distance threshold for clicking
             napari_idx = indices_at_time[closest_idx]
             return self.napari_to_node.get(napari_idx)
 
@@ -661,6 +663,7 @@ class InteractionBridge:
         Returns tuple of (layer, node_idx, node_id) if found, None otherwise.
         Prioritizes: Points > Surface > Tracks
         """
+        assert self.viewer
         time = position[0]  # Extract time from position
 
         for layer_type in ["points", "surface", "tracks"]:

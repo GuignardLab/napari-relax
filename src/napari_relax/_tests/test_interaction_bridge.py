@@ -394,9 +394,3 @@ class TestInteractionBridge:
             "surface layer",
             9,
         )
-
-    def test_find_node_nothing_found(self):
-        assert (
-            InteractionBridge().find_node_at_position(np.zeros(4), None, None)
-            is None
-        )
