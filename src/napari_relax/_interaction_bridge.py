@@ -178,7 +178,9 @@ class PointsAdapter(LayerAdapter):
             position[1:], k=1
         )  # Skip time dimension
 
-        if distances < 50:  # Distance threshold for clicking
+        if (
+            distances < next(iter(self.layer.size)) * 3 / 4
+        ):  # Distance threshold for clicking
             napari_idx = indices_at_time[closest_idx]
             return self.napari_to_node.get(napari_idx)
 
@@ -478,7 +480,6 @@ class TracksAdapter(LayerAdapter):
             self.layer.refresh()
 
 
-
 class InteractionBridge:
     """
     Coordinator for multi-layer lineage interactions with state management.
@@ -662,13 +663,17 @@ class InteractionBridge:
         Returns tuple of (layer, node_idx, node_id) if found, None otherwise.
         Prioritizes: Points > Surface > Tracks
         """
+        assert self.viewer
         time = position[0]  # Extract time from position
 
         for layer_type in ["points", "surface", "tracks"]:
             if layer_type in self.adapters:
                 adapter = self.adapters[layer_type]
                 # For 3D interaction, we need to handle ray intersections
-                if hasattr(adapter, "get_node_at_3d_position"):
+                if (
+                    hasattr(adapter, "get_node_at_3d_position")
+                    and len(self.viewer.dims.displayed) == 3
+                ):
                     result = adapter.get_node_at_3d_position(
                         position, view_direction, dims_displayed
                     )

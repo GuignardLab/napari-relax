@@ -166,7 +166,9 @@ def _extract_napari_surface_from_lT(lT: LineageTree):
     return all_vertices, all_faces
 
 
-def initial_loading(lT: LineageTree, scaling=False) -> namedtuple:
+def initial_loading(
+    lT: LineageTree, scaling=False, recentering=True
+) -> namedtuple:
     """Compute the minimal data needed to display a LineageTree.
 
     Parameters
@@ -176,6 +178,8 @@ def initial_loading(lT: LineageTree, scaling=False) -> namedtuple:
     scaling : bool, optional
         If True, divide the positions by the largest distance between
         two cells, by default False.
+    recentering: bool, optional
+        If True, the dataset is recentered just so that the mean of positions of the dataset stays at 0, by default True
 
     Returns
     -------
@@ -204,9 +208,11 @@ def initial_loading(lT: LineageTree, scaling=False) -> namedtuple:
     lT.spatial_resolution = 1 / scale
     # Pre-calculate total number of cells
     total_cells = sum(len(track) for track in tracks)
-
+    shape_of_pos = len(lT.pos[next(iter(lT.pos))])
     # Pre-allocate arrays
-    data = np.zeros((total_cells, 5), dtype=float)  # track_id, time, z, y, x
+    data = np.zeros(
+        (total_cells, 2 + shape_of_pos), dtype=float
+    )  # track_id, time, z, y, x
     lT_to_here = {}
 
     c_id = 0
@@ -228,7 +234,8 @@ def initial_loading(lT: LineageTree, scaling=False) -> namedtuple:
 
     here_to_lT = {v: k for k, v in lT_to_here.items()}
     barycenter = data[:, 2:].mean(axis=0)
-    data[:, 2:] -= barycenter
+    if recentering:
+        data[:, 2:] -= barycenter
     data[:, 2:] = data[:, 2:] / scale
 
     clone = np.zeros(len(data))
@@ -363,7 +370,7 @@ def layer_preparation(
         the LineageTree has meshes.
     """
     initial_spatial_data = initial_loading(
-        lT, parameters.get("rescale", False)
+        lT, parameters.get("rescale"), parameters.get("recenter", True)
     )
 
     if Path(points_layer_name).exists():
