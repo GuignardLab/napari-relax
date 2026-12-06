@@ -10,7 +10,6 @@ from typing import Any
 
 import numpy as np
 from napari.layers import Points, Surface, Tracks
-from scipy.spatial import KDTree
 
 
 class LayerAdapter(ABC):
@@ -153,38 +152,25 @@ class PointsAdapter(LayerAdapter):
         self.layer.refresh()
 
     def get_node_at_position(
-        self, position: np.ndarray, time: int
+        self,
+        position: np.ndarray,
+        time: int | None = None,
+        view_direction: np.ndarray | None = None,
+        dims_displayed: np.ndarray | list[int] | None = None,
     ) -> int | None:
-        """Find the node at the clicked position."""
-        # Get points at the specified time
-        time_mask = np.isclose(self.layer.data[:, 0], time)
-        if not np.any(time_mask):
+        """Find the node at the clicked position using napari's built-in picker."""
+        dims_list = (
+            list(dims_displayed) if dims_displayed is not None else None
+        )
+        napari_idx = self.layer.get_value(
+            position=position,
+            view_direction=view_direction,
+            dims_displayed=dims_list,
+            world=True,
+        )
+        if napari_idx is None:
             return None
-
-        points_at_time = self.layer.data[time_mask]
-        indices_at_time = np.where(time_mask)[0]
-
-        if len(points_at_time) == 0:
-            return None
-
-        # Find closest point using KDTree
-        spatial_coords = points_at_time[
-            :, -self.layer.ndim :
-        ]  # Skip time dimension
-        tree = KDTree(spatial_coords)
-
-        # Query for the closest point
-        distances, closest_idx = tree.query(
-            position[1:], k=1
-        )  # Skip time dimension
-
-        if (
-            distances < next(iter(self.layer.size)) * 3 / 4
-        ):  # Distance threshold for clicking
-            napari_idx = indices_at_time[closest_idx]
-            return self.napari_to_node.get(napari_idx)
-
-        return None
+        return self.napari_to_node.get(int(napari_idx))
 
     def get_node_at_3d_position(
         self,
@@ -192,66 +178,12 @@ class PointsAdapter(LayerAdapter):
         view_direction: np.ndarray,
         dims_displayed: np.ndarray,
     ) -> int | None:
-        """Find the node at the clicked position using 3D ray intersection."""
-        time = position[0]
-
-        # Get ray intersections from the layer
-        near_point, far_point = self.layer.get_ray_intersections(
-            np.array(position), view_direction, dims_displayed
+        """Find the node at the clicked position using napari's 3D picker."""
+        return self.get_node_at_position(
+            position,
+            view_direction=view_direction,
+            dims_displayed=dims_displayed,
         )
-
-        if near_point is None or far_point is None:
-            return None
-
-        # Sample points along the ray
-        ray_points = np.linspace(near_point, far_point, 1000, endpoint=True)
-
-        # Get points at the current time
-        time_mask = np.isclose(self.layer.data[:, 0], time)
-        if not np.any(time_mask):
-            return None
-
-        points_at_time = self.layer.data[time_mask]
-        indices_at_time = np.where(time_mask)[0]
-
-        if len(points_at_time) == 0:
-            return None
-
-        # Find closest point along the ray
-        spatial_coords = points_at_time[
-            :, -self.layer.ndim : :
-        ]  # Skip time dimension
-        tree = KDTree(spatial_coords)
-
-        # Query for closest points along the ray (skip time dimension)
-        ray_spatial = (
-            ray_points[:, 1:]
-            if ray_points.shape[1] > spatial_coords.shape[1]
-            else ray_points
-        )
-
-        # Ensure dimensions match
-        if ray_spatial.shape[1] != spatial_coords.shape[1]:
-            # Adjust dimensions to match
-            min_dims = min(ray_spatial.shape[1], spatial_coords.shape[1])
-            ray_spatial = ray_spatial[:, :min_dims]
-            if spatial_coords.shape[1] > min_dims:
-                spatial_coords = spatial_coords[:, :min_dims]
-                tree = KDTree(spatial_coords)
-
-        distances, idx = tree.query(ray_spatial)
-
-        # Find the closest intersection
-        min_dist_idx = np.argmin(distances)
-        # if distances[min_dist_idx] < self.layer.size[0]:  # All points should have the same size
-        #     napari_idx = indices_at_time[idx[min_dist_idx]]
-        #     return self.napari_to_node.get(napari_idx)
-
-        napari_idx = indices_at_time[idx[min_dist_idx]]
-        if distances[min_dist_idx] < self.layer.size[napari_idx]:
-            return self.napari_to_node.get(napari_idx)
-
-        return None
 
 
 class SurfaceAdapter(LayerAdapter):
@@ -575,7 +507,11 @@ class InteractionBridge:
                     primary_points = layer
                     break
 
-        if not primary_points or not isinstance(primary_points, Points):
+        if (
+            not primary_points
+            or not isinstance(primary_points, Points)
+            or primary_points not in viewer.layers
+        ):
             return False
 
         # Extract mappings from Points layer
@@ -666,21 +602,30 @@ class InteractionBridge:
         Prioritizes: Points > Surface > Tracks
         """
         assert self.viewer
-        time = position[0]  # Extract time from position
+
+        time = position[0]
+        dims = (
+            list(dims_displayed)
+            if dims_displayed is not None
+            else list(self.viewer.dims.displayed)
+        )
+        is_3d_view = self.viewer.dims.ndisplay == 3 or len(dims) == 3
 
         for layer_type in ["points", "surface", "tracks"]:
             if layer_type in self.adapters:
                 adapter = self.adapters[layer_type]
-                # For 3D interaction, we need to handle ray intersections
-                if (
-                    hasattr(adapter, "get_node_at_3d_position")
-                    and self.viewer.dims.ndisplay == 3
-                ):
+                if hasattr(adapter, "get_node_at_3d_position") and is_3d_view:
                     result = adapter.get_node_at_3d_position(
-                        position, view_direction, dims_displayed
+                        position, view_direction, dims
+                    )
+                elif isinstance(adapter, PointsAdapter):
+                    result = adapter.get_node_at_position(
+                        position,
+                        time=time,
+                        view_direction=view_direction,
+                        dims_displayed=dims,
                     )
                 else:
-                    # Fallback to 2D position method
                     result = adapter.get_node_at_position(position, time)
 
                 if result is not None:

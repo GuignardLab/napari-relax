@@ -161,6 +161,7 @@ class ProgenySelection(LayerCorrectorTreeProducer):
         if "Shift" in event.modifiers and event.button == 2:
             # Ensure lineage tree is available
             active_layer = _select_active_lt_layer(self.viewer)
+            self.bridge = InteractionBridge.get_bridge_for_layer(active_layer)
             if active_layer is None:
                 self.lT = None
             else:
@@ -171,6 +172,13 @@ class ProgenySelection(LayerCorrectorTreeProducer):
             active_layer.selected_data.clear()
             self.canvas.selected_nodes.clear()
             active_layer.refresh()
+
+            bridge = InteractionBridge.get_bridge_for_layer(active_layer)
+            if bridge is None:
+                bridge = InteractionBridge.create_bridge_for_points_layer(
+                    self.viewer, active_layer
+                )
+            self.bridge = bridge
 
             # Use InteractionBridge to find node in any layer
             result = self.bridge.find_node_at_position(

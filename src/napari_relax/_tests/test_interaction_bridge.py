@@ -100,22 +100,53 @@ class TestPointsAdapter:
         assert lt_layer.shown.all()
         assert lt_layer.selected_data == set(points_of(lt_layer, [10]))
 
-    def test_get_node_at_position(self, points_adapter, lt_layer):
+    def test_get_node_at_position(self, viewer, points_adapter, lt_layer):
         index = lt_layer.metadata["lT2napari"][4]
-        position = lt_layer.data[index] + [0, 0.5, 0.5, 0.5]
-        assert points_adapter.get_node_at_position(position, 3) == 4
+        t, z, y, x = lt_layer.data[index]
+        viewer.dims.ndisplay = 2
+        viewer.dims.set_point(0, t)
+        viewer.dims.set_point(1, z)
+        position = np.array([t, z, y + 0.5, x + 0.5])
+        assert (
+            points_adapter.get_node_at_position(
+                position, t, dims_displayed=list(viewer.dims.displayed)
+            )
+            == 4
+        )
 
-    def test_get_node_at_position_too_far(self, points_adapter, lt_layer):
+    def test_get_node_at_position_too_far(
+        self, viewer, points_adapter, lt_layer
+    ):
+        viewer.dims.ndisplay = 2
+        viewer.dims.set_point(0, 3)
         position = np.array([3, 1000, 1000, 1000])
-        assert points_adapter.get_node_at_position(position, 3) is None
+        assert (
+            points_adapter.get_node_at_position(
+                position, 3, dims_displayed=list(viewer.dims.displayed)
+            )
+            is None
+        )
 
-    def test_get_node_at_position_empty_timepoint(self, points_adapter):
-        assert points_adapter.get_node_at_position(np.zeros(4), 42) is None
+    def test_get_node_at_position_empty_timepoint(
+        self, viewer, points_adapter
+    ):
+        viewer.dims.ndisplay = 2
+        viewer.dims.set_point(0, 42)
+        assert (
+            points_adapter.get_node_at_position(
+                np.array([42.0, 0.0, 0.0, 0.0]),
+                42,
+                dims_displayed=list(viewer.dims.displayed),
+            )
+            is None
+        )
 
-    def test_get_node_at_3d_position(self, points_adapter, lt_layer):
+    def test_get_node_at_3d_position(self, viewer, points_adapter, lt_layer):
         # A ray along z through node 13 (t=3).
         index = lt_layer.metadata["lT2napari"][13]
         t, z, y, x = lt_layer.data[index]
+        viewer.dims.ndisplay = 3
+        viewer.dims.set_point(0, t)
         node = points_adapter.get_node_at_3d_position(
             np.array([t, z - 20, y, x]),
             np.array([0, 1, 0, 0]),
@@ -123,9 +154,13 @@ class TestPointsAdapter:
         )
         assert node == 13
 
-    def test_get_node_at_3d_position_misses(self, points_adapter, lt_layer):
+    def test_get_node_at_3d_position_misses(
+        self, viewer, points_adapter, lt_layer
+    ):
         index = lt_layer.metadata["lT2napari"][13]
         t, z, y, x = lt_layer.data[index]
+        viewer.dims.ndisplay = 3
+        viewer.dims.set_point(0, t)
         node = points_adapter.get_node_at_3d_position(
             np.array([t, z, y + 30, x + 30]),
             np.array([0, 1, 0, 0]),
@@ -393,4 +428,73 @@ class TestInteractionBridge:
         assert bridge.find_node_at_position(np.zeros(4), None, None) == (
             "surface layer",
             9,
+        )
+
+    def test_find_node_without_viewer_returns_none(self):
+        assert (
+            InteractionBridge().find_node_at_position(np.zeros(4), None, None)
+            is None
+        )
+
+    def test_find_node_on_2d_layer_and_mixed_2d_3d_viewer(
+        self, viewer, lt_layer
+    ):
+        # 2D+t Points layer: (t, y, x)
+        coords_2d = np.array([[0.0, 10.0, 20.0], [4.0, 506.0, 705.0]])
+        layer_2d = viewer.add_points(
+            coords_2d,
+            size=10,
+            metadata={
+                "LineageTree": lt_layer.metadata["LineageTree"],
+                "lT2napari": {100: 0, 101: 1},
+                "napari2lT": {0: 100, 1: 101},
+                "lineage_tree_id": "tree-2d",
+            },
+        )
+        bridge_2d = InteractionBridge.create_bridge_for_points_layer(
+            viewer, layer_2d
+        )
+
+        # Mixed 3D+t (lt_layer) and 2D+t (layer_2d) in viewer -> viewer.dims.ndim == 4.
+        # Napari right-aligns 2D+t (t, y, x) to viewer axes (1, 2, 3), and a 3D
+        # layer's float Z slider can land on fractional positions like 3.7 while
+        # still displaying t=4 points.
+        viewer.dims.ndisplay = 2
+        viewer.dims.set_point(1, 3.7)
+        res_mixed = bridge_2d.find_node_at_position(
+            np.array([0.0, 3.7, 506.5, 705.2]), None, [2, 3]
+        )
+        assert res_mixed == (layer_2d, 101)
+
+        # In 3D view with both layers open, ray-clicking the 2D+t layer works too.
+        viewer.dims.ndisplay = 3
+        res_mixed_3d = bridge_2d.find_node_at_position(
+            np.array([0.0, -200.0, 506.0, 705.0]),
+            np.array([0.0, 1.0, 0.0, 0.0]),
+            [1, 2, 3],
+        )
+        assert res_mixed_3d == (layer_2d, 101)
+
+        # Removing the 3D+t layer shrinks viewer.dims.ndim to 3 and clears its bridge.
+        viewer.dims.ndisplay = 2
+        bridge_3d = InteractionBridge.create_bridge_for_points_layer(
+            viewer, lt_layer
+        )
+        viewer.layers.remove(lt_layer)
+        assert bridge_3d.adapters == {}
+        assert viewer.dims.ndim == 3
+
+        # Clicking on the 2D+t layer with a 3-element position works in 2D view.
+        viewer.dims.set_point(0, 4.0)
+        res_2d = bridge_2d.find_node_at_position(
+            np.array([4.0, 506.6, 705.2]), None, [1, 2]
+        )
+        assert res_2d == (layer_2d, 101)
+
+        # Miss outside point size returns None
+        assert (
+            bridge_2d.find_node_at_position(
+                np.array([4.0, 100.0, 100.0]), None, [1, 2]
+            )
+            is None
         )
