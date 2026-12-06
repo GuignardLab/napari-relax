@@ -170,7 +170,9 @@ class PointsAdapter(LayerAdapter):
             return None
 
         # Find closest point using KDTree
-        spatial_coords = points_at_time[:, 1:]  # Skip time dimension
+        spatial_coords = points_at_time[
+            :, -self.layer.ndim :
+        ]  # Skip time dimension
         tree = KDTree(spatial_coords)
 
         # Query for the closest point
@@ -218,7 +220,9 @@ class PointsAdapter(LayerAdapter):
             return None
 
         # Find closest point along the ray
-        spatial_coords = points_at_time[:, 1:]  # Skip time dimension
+        spatial_coords = points_at_time[
+            :, -self.layer.ndim : :
+        ]  # Skip time dimension
         tree = KDTree(spatial_coords)
 
         # Query for closest points along the ray (skip time dimension)
@@ -672,7 +676,7 @@ class InteractionBridge:
                 # For 3D interaction, we need to handle ray intersections
                 if (
                     hasattr(adapter, "get_node_at_3d_position")
-                    and len(self.viewer.dims.displayed) == 3
+                    and self.viewer.dims.ndisplay == 3
                 ):
                     result = adapter.get_node_at_3d_position(
                         position, view_direction, dims_displayed
