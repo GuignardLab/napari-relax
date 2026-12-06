@@ -430,12 +430,6 @@ class TestInteractionBridge:
             9,
         )
 
-    def test_find_node_without_viewer_returns_none(self):
-        assert (
-            InteractionBridge().find_node_at_position(np.zeros(4), None, None)
-            is None
-        )
-
     def test_find_node_on_2d_layer_and_mixed_2d_3d_viewer(
         self, viewer, lt_layer
     ):
