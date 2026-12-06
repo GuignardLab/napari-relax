@@ -457,9 +457,7 @@ def layer_preparation(
 
         for node_id, mesh in lT.mesh.items():
             root_node_id = dict_successors_to_roots.get(node_id, node_id)
-            root_index = (
-                list(initial_spatial_data.roots).index(root_node_id) + 1
-            )
+            root_index = list(root_nodes_ids).index(root_node_id) + 1
             num_vertices = mesh["vertices"].shape[0]
 
             # Store vertex range for this node
