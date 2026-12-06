@@ -233,9 +233,11 @@ def initial_loading(
             c_id += 1
 
     here_to_lT = {v: k for k, v in lT_to_here.items()}
-    barycenter = data[:, 2:].mean(axis=0)
     if recentering:
-        data[:, 2:] -= barycenter
+        barycenter = data[:, 2:].mean(axis=0)
+    else:
+        barycenter = np.zeros(data[:, 2:].shape[1])
+    data[:, 2:] -= barycenter
     data[:, 2:] = data[:, 2:] / scale
 
     clone = np.zeros(len(data))
