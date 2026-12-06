@@ -1080,7 +1080,6 @@ class ProgenySelection(LayerCorrectorTreeProducer):
         self.layout().addWidget(shown_cont)
 
         self.cleanup_callbacks()
-        self.destroyed.connect(self.cleanup_callbacks)
         self.viewer_signal = self.viewer.mouse_drag_callbacks.append(
             self.point_click
         )
@@ -1089,6 +1088,19 @@ class ProgenySelection(LayerCorrectorTreeProducer):
         self.canvas.setFocusPolicy(Qt.WheelFocus)
         self.canvas.setFocus()
         self.viewer.dims.events.current_step.connect(self.canvas.time_line)
+
+        viewer = self.viewer
+        point_click_cb = self.point_click
+        layer_change_cb = self.layer_change
+        time_line_cb = self.canvas.time_line
+
+        def _cleanup_on_destroy():
+            if point_click_cb in viewer.mouse_drag_callbacks:
+                viewer.mouse_drag_callbacks.remove(point_click_cb)
+            viewer.layers.selection.events.active.disconnect(layer_change_cb)
+            viewer.dims.events.current_step.disconnect(time_line_cb)
+
+        self.destroyed.connect(_cleanup_on_destroy)
 
         active_layer = _select_active_lt_layer(self.viewer)
         if active_layer:

@@ -371,12 +371,6 @@ class TestLayerPreparation:
     def test_default_parameters(self, lt):
         layer_preparation(lt, "embryo")
 
-    @pytest.mark.xfail(
-        strict=True,
-        raises=AttributeError,
-        reason="BUG: the mesh branch reads initial_spatial_data.roots, "
-        "which is not a field of the namedtuple",
-    )
     def test_meshes_add_a_surface_layer(self, lt):
         lt.mesh = {
             1: {"vertices": np.eye(3), "faces": np.array([[0, 1, 2]])},
