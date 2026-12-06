@@ -156,8 +156,6 @@ class PointsAdapter(LayerAdapter):
         self, position: np.ndarray, time: int
     ) -> int | None:
         """Find the node at the clicked position."""
-        from scipy.spatial import KDTree
-
         # Get points at the specified time
         time_mask = np.isclose(self.layer.data[:, 0], time)
         if not np.any(time_mask):

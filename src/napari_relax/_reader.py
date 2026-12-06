@@ -264,6 +264,7 @@ def initial_loading(
             "default_colors",
             "cmap",
             "barycenter",
+            "scale",
             "last_c_of_track",
             "first_c_to_track",
             "rescaling_factor",
@@ -277,6 +278,7 @@ def initial_loading(
         default_colors=default_colors,
         cmap=cmap,
         barycenter=barycenter,
+        scale=scale,
         last_c_of_track=last_c_of_track,
         first_c_to_track=first_c_to_track,
         rescaling_factor=scale,
@@ -477,6 +479,7 @@ def layer_preparation(
         # as barycenters are inferred from meshes centroids, which won't
         # necessarily coincide for different mesh files from the same embryo.
         all_vertices[:, 1:] -= initial_spatial_data.barycenter
+        all_vertices[:, 1:] /= initial_spatial_data.scale
 
         napari_surface = (all_vertices, all_faces)
 
