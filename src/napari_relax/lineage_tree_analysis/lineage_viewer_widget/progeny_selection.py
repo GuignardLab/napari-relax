@@ -161,11 +161,12 @@ class ProgenySelection(LayerCorrectorTreeProducer):
         if "Shift" in event.modifiers and event.button == 2:
             # Ensure lineage tree is available
             active_layer = _select_active_lt_layer(self.viewer)
-            self.bridge = InteractionBridge.get_bridge_for_layer(active_layer)
             if active_layer is None:
                 self.lT = None
+                return
             else:
                 self.lT = active_layer.metadata.get("LineageTree", None)
+            self.bridge = InteractionBridge.get_bridge_for_layer(active_layer)
             if self.lT is None:
                 return
 

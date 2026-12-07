@@ -243,10 +243,10 @@ class CrossClustermap(LayerCorrectorTreeProducer):
             no_graph=True,
             parameters={"scaling": False},
         )[0]
-        viewer.dims.ndisplay = data[0].shape[1] - 1
 
         data[1]["metadata"]["name_for_manager"] = lineagetree_name
         viewer.add_points(data[0], **data[1])
+        viewer.dims.ndisplay = data[0].shape[1] - 1
         for layer in viewer.layers:
             layer.face_color = "white"
         self.layers = {
