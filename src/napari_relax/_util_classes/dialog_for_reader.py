@@ -128,13 +128,17 @@ class SetupDialog(TimeResDialog):
 
         self.value_shown = QPushButton(str(self.slider.value()))
         self.value_shown.setFixedSize(40, 20)
-        self.value_shown.setStyleSheet("""
+        self.value_shown.setStyleSheet(
+            """
                                         QPushButton {
                                             background-color: transparent;
                                             border: none;
                                         }
-                                        """)
+                                        """
+        )
 
+        self.recenter = QCheckBox("")
+        form_layout.addRow("Recenter Dataset", self.recenter)
         self.slider.valueChanged.connect(
             lambda x: self.value_shown.setText(str(x))
         )
@@ -159,6 +163,7 @@ class SetupDialog(TimeResDialog):
                 "divisor": self.slider.value(),
                 "time_r": float(self.tr_edit.value),
                 "rescale": self.rescaler.isChecked(),
+                "recenter": self.recenter.isChecked(),
                 "resave": self.check_resave.isChecked(),
             }
             self.accept()
