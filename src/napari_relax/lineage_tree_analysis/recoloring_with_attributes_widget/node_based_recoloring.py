@@ -7,7 +7,7 @@ from warnings import warn
 import numpy as np
 from napari.utils.notifications import show_warning
 from psygnal import Signal
-from qtpy.QtCore import QLocale, Qt
+from qtpy.QtCore import Qt
 from qtpy.QtGui import QDoubleValidator
 from qtpy.QtWidgets import (
     QButtonGroup,
@@ -228,13 +228,13 @@ class Quantitative(LayerCorrectorTreeProducer):
             self.selected_attribute.addItem("None")
 
         validator = QDoubleValidator()
-        validator.setLocale(QLocale.c())
         self.min_input = QLineEdit()
         self.min_input.setValidator(validator)
         self.min_input.setPlaceholderText("Min")
         self.max_input = QLineEdit()
         self.max_input.setValidator(validator)
         self.max_input.setPlaceholderText("Max")
+
         self.data_range_label = QLabel("")
         self.selected_attribute.currentTextChanged.connect(
             self._on_attribute_changed
@@ -346,7 +346,7 @@ class Quantitative(LayerCorrectorTreeProducer):
             return
 
         existing_nodes = set(self.lT.__getattribute__(attr).values())
-        nonexistingnodes = (
+        nodes_with_missing_values = (
             set(active_layer.metadata["napari2lT"].values()) - existing_nodes
         )
 
@@ -360,7 +360,7 @@ class Quantitative(LayerCorrectorTreeProducer):
             case "Black":
                 ...
             case "Propagate from Ancestor":
-                for node in nonexistingnodes:
+                for node in nodes_with_missing_values:
                     if node not in self.lT.__getattribute__(attr):
                         prev_node = self.lT.get_ancestor_with_attribute(
                             node, attr
@@ -382,10 +382,10 @@ class Quantitative(LayerCorrectorTreeProducer):
                         1.0,
                     )
                 )
-                for node in nonexistingnodes:
+                for node in nodes_with_missing_values:
                     cell_color[node] = cmap(mean_val)
             case "Min":
-                for node in nonexistingnodes:
+                for node in nodes_with_missing_values:
                     cell_color[node] = cmap(0)
             case "Median":
                 median = float(
@@ -396,13 +396,13 @@ class Quantitative(LayerCorrectorTreeProducer):
                         1.0,
                     )
                 )
-                for node in nonexistingnodes:
+                for node in nodes_with_missing_values:
                     cell_color[node] = cmap(median)
             case val if isinstance(val, float | int):
                 norm_val = float(
                     np.clip((val - min_val) / (max_val - min_val), 0.0, 1.0)
                 )
-                for node in nonexistingnodes:
+                for node in nodes_with_missing_values:
                     cell_color[node] = cmap(norm_val)
 
         face_colors = [
