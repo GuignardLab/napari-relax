@@ -226,11 +226,36 @@ class Quantitative(LayerCorrectorTreeProducer):
             )
         else:
             self.selected_attribute.addItem("None")
+
+        validator = QDoubleValidator()
+        self.min_input = QLineEdit()
+        self.min_input.setValidator(validator)
+        self.min_input.setPlaceholderText("Min")
+        self.max_input = QLineEdit()
+        self.max_input.setValidator(validator)
+        self.max_input.setPlaceholderText("Max")
+
+        self.data_range_label = QLabel("")
+        self.selected_attribute.currentTextChanged.connect(
+            self._on_attribute_changed
+        )
+
         layout = QVBoxLayout()
         self.colorbox.setSizePolicy(QSizePolicy.Minimum, QSizePolicy.Minimum)
         layout.addWidget(
             Containerize(
                 [QLabel("Selected attribute"), self.selected_attribute]
+            )
+        )
+        layout.addWidget(self.data_range_label)
+        layout.addWidget(
+            Containerize(
+                [
+                    QLabel("Min:"),
+                    self.min_input,
+                    QLabel("Max:"),
+                    self.max_input,
+                ]
             )
         )
         self.miss_data = MissingData()
@@ -240,6 +265,13 @@ class Quantitative(LayerCorrectorTreeProducer):
         reset_color_button = QPushButton("Reset Color of Dataset")
         reset_color_button.pressed.connect(self.reset_button_pr)
         cont = Containerize([color_button, reset_color_button])
+
+        self.canvas_colorbar_checkbox = QCheckBox("Show colorbar on canvas")
+        self.canvas_colorbar_checkbox.setChecked(True)
+        self.canvas_colorbar_checkbox.toggled.connect(
+            self._toggle_canvas_colorbar
+        )
+
         layout.addWidget(
             Containerize([QLabel("Select Colormap"), self.colorbox])
         )
@@ -251,9 +283,36 @@ class Quantitative(LayerCorrectorTreeProducer):
         row.addWidget(self.miss_data, 1, Qt.AlignTop)
 
         layout.addLayout(row)
+        layout.addWidget(self.canvas_colorbar_checkbox)
         layout.addWidget(cont)
         self.setLayout(layout)
         self.viewer.layers.selection.events.active.connect(self.layer_change)
+
+    def _on_attribute_changed(self, attr: str):
+        """Populate min/max inputs and data range label for the chosen attribute."""
+        if (
+            not attr
+            or attr == "None"
+            or self.lT is None
+            or not hasattr(self.lT, attr)
+        ):
+            self.min_input.clear()
+            self.max_input.clear()
+            self.data_range_label.clear()
+            return
+        values = list(self.lT.__getattribute__(attr).values())
+        if not values:
+            self.min_input.clear()
+            self.max_input.clear()
+            self.data_range_label.clear()
+            return
+        data_min = float(np.nanmin(values))
+        data_max = float(np.nanmax(values))
+        self.min_input.setText(str(data_min))
+        self.max_input.setText(str(data_max))
+        self.data_range_label.setText(
+            f"Data range: [{data_min:.4g}, {data_max:.4g}]"
+        )
 
     def generate_colors(self):
         """Color every node by the selected attribute and missing-data method."""
@@ -268,25 +327,40 @@ class Quantitative(LayerCorrectorTreeProducer):
         if attr == "None":
             warn("Please select a valid attribute", stacklevel=2)
             return
-        min_val = min(self.lT.__getattribute__(attr).values())
-        max_val = max(self.lT.__getattribute__(attr).values())
+        attr_values = list(self.lT.__getattribute__(attr).values())
+        data_min = min(attr_values)
+        data_max = max(attr_values)
+        min_text = self.min_input.text().strip()
+        max_text = self.max_input.text().strip()
+        try:
+            min_val = float(min_text) if min_text else data_min
+            max_val = float(max_text) if max_text else data_max
+        except ValueError:
+            show_warning("Min and Max must be valid numbers.")
+            return
+        if min_val > max_val:
+            show_warning("Min must be less than or equal to Max.")
+            return
         active_layer = _select_active_lt_layer(self.viewer)
         if active_layer is None:
             return
 
         existing_nodes = set(self.lT.__getattribute__(attr).values())
-        nonexistingnodes = (
+        nodes_with_missing_values = (
             set(active_layer.metadata["napari2lT"].values()) - existing_nodes
         )
 
         for node, value in self.lT.__getattribute__(attr).items():
-            cell_color[node] = cmap((value - min_val) / (max_val - min_val))
+            norm = float(
+                np.clip((value - min_val) / (max_val - min_val), 0.0, 1.0)
+            )
+            cell_color[node] = cmap(norm)
 
         match selected_method:
             case "Black":
                 ...
             case "Propagate from Ancestor":
-                for node in nonexistingnodes:
+                for node in nodes_with_missing_values:
                     if node not in self.lT.__getattribute__(attr):
                         prev_node = self.lT.get_ancestor_with_attribute(
                             node, attr
@@ -300,34 +374,76 @@ class Quantitative(LayerCorrectorTreeProducer):
                 show_warning("Not implemented yet!")
                 return
             case "Mean":
-                mean_val = (
-                    np.nanmean(list(self.lT.__getattribute__(attr).values()))
-                    - min_val
-                ) / (max_val - min_val)
-                for node in nonexistingnodes:
+                mean_val = float(
+                    np.clip(
+                        (np.nanmean(attr_values) - min_val)
+                        / (max_val - min_val),
+                        0.0,
+                        1.0,
+                    )
+                )
+                for node in nodes_with_missing_values:
                     cell_color[node] = cmap(mean_val)
             case "Min":
-                for node in nonexistingnodes:
+                for node in nodes_with_missing_values:
                     cell_color[node] = cmap(0)
             case "Median":
-                median = (
-                    np.nanmedian(list(self.lT.__getattribute__(attr).values()))
-                    - min_val
-                ) / (max_val - min_val)
-                for node in nonexistingnodes:
+                median = float(
+                    np.clip(
+                        (np.nanmedian(attr_values) - min_val)
+                        / (max_val - min_val),
+                        0.0,
+                        1.0,
+                    )
+                )
+                for node in nodes_with_missing_values:
                     cell_color[node] = cmap(median)
             case val if isinstance(val, float | int):
-                for node in nonexistingnodes:
-                    cell_color[node] = cmap(
-                        (val - min_val) / (max_val - min_val)
-                    )
+                norm_val = float(
+                    np.clip((val - min_val) / (max_val - min_val), 0.0, 1.0)
+                )
+                for node in nodes_with_missing_values:
+                    cell_color[node] = cmap(norm_val)
 
         face_colors = [
             cell_color.get(node, [0, 0, 0, 1])
             for point, node in active_layer.metadata["napari2lT"].items()
         ]
         active_layer.face_color = face_colors
+
+        min_f, max_f = float(min_val), float(max_val)
+        active_layer.metadata["node_recolor_colorbar"] = (
+            attr,
+            _cmap,
+            min_f,
+            max_f,
+        )
+        active_layer.face_colormap = _cmap
+        active_layer.face_contrast_limits = (min_f, max_f)
+        self._set_canvas_colorbar_visible(
+            active_layer, self.canvas_colorbar_checkbox.isChecked()
+        )
+
         self.color_signal.emit()
+
+    def _set_canvas_colorbar_visible(self, layer, visible: bool) -> None:
+        """Show or hide the vertical bottom-right canvas colorbar and layer name."""
+        if hasattr(layer, "face_colorbar"):
+            layer.face_colorbar.position = "bottom_right"
+            layer.face_colorbar.visible = bool(visible)
+        overlays = getattr(layer, "_overlays", {})
+        if "layer_name" in overlays:
+            overlays["layer_name"].position = "bottom_right"
+            overlays["layer_name"].visible = bool(visible)
+
+    def _toggle_canvas_colorbar(self, checked: bool):
+        """Show or hide the napari canvas colorbar overlay on the active layer."""
+        active_layer = _select_active_lt_layer(self.viewer)
+        if (
+            active_layer is not None
+            and "node_recolor_colorbar" in active_layer.metadata
+        ):
+            self._set_canvas_colorbar_visible(active_layer, checked)
 
     def reset_button_pr(self):
         # First reset the face colors
@@ -336,6 +452,8 @@ class Quantitative(LayerCorrectorTreeProducer):
         if active_layer is not None:
             original_colors = active_layer.metadata["default_colors"]
             active_layer.face_color = original_colors
+            active_layer.metadata.pop("node_recolor_colorbar", None)
+            self._set_canvas_colorbar_visible(active_layer, False)
             self.color_signal.emit()
 
     def layer_change(self):
@@ -348,6 +466,17 @@ class Quantitative(LayerCorrectorTreeProducer):
                 [str(None)]
                 + filter_dicts_of_objects_by_values(self.lT, Number)
             )
+            active_layer = _select_active_lt_layer(self.viewer)
+            if (
+                active_layer is not None
+                and "node_recolor_colorbar" in active_layer.metadata
+                and hasattr(active_layer, "face_colorbar")
+            ):
+                self.canvas_colorbar_checkbox.blockSignals(True)
+                self.canvas_colorbar_checkbox.setChecked(
+                    active_layer.face_colorbar.visible
+                )
+                self.canvas_colorbar_checkbox.blockSignals(False)
         else:
             self.selected_attribute.clear()
             self.selected_attribute.addItems([str(None)])
