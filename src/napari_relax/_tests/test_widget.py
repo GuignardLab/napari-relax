@@ -148,14 +148,6 @@ def test_open_the_dock_widget_with_napari(viewer, lt_layer):
     assert explore.lT is lt_layer.metadata["LineageTree"]
 
 
-@pytest.mark.xfail(
-    strict=True,
-    raises=RuntimeError,
-    reason="BUG: point_click stays in the viewer's mouse drag callbacks "
-    "after the widget is destroyed, so a Shift + right click reaches the "
-    "dead widget. The destroyed -> cleanup_callbacks connection does not "
-    "fire: its receiver is the object being destroyed",
-)
 def test_mouse_click_after_the_plugins_are_closed(qtbot, viewer, lt_layer):
     """Open both plugins, close them, then click in the viewer."""
     from napari._qt.qt_viewer import QtViewer

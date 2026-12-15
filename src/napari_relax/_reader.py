@@ -166,7 +166,9 @@ def _extract_napari_surface_from_lT(lT: LineageTree):
     return all_vertices, all_faces
 
 
-def initial_loading(lT: LineageTree, scaling=False) -> namedtuple:
+def initial_loading(
+    lT: LineageTree, scaling=False, recentering=True
+) -> namedtuple:
     """Compute the minimal data needed to display a LineageTree.
 
     Parameters
@@ -176,6 +178,8 @@ def initial_loading(lT: LineageTree, scaling=False) -> namedtuple:
     scaling : bool, optional
         If True, divide the positions by the largest distance between
         two cells, by default False.
+    recentering: bool, optional
+        If True, the dataset is recentered just so that the mean of positions of the dataset stays at 0, by default True
 
     Returns
     -------
@@ -204,9 +208,11 @@ def initial_loading(lT: LineageTree, scaling=False) -> namedtuple:
     lT.spatial_resolution = 1 / scale
     # Pre-calculate total number of cells
     total_cells = sum(len(track) for track in tracks)
-
+    shape_of_pos = len(lT.pos[next(iter(lT.pos))])
     # Pre-allocate arrays
-    data = np.zeros((total_cells, 5), dtype=float)  # track_id, time, z, y, x
+    data = np.zeros(
+        (total_cells, 2 + shape_of_pos), dtype=float
+    )  # track_id, time, z, y, x
     lT_to_here = {}
 
     c_id = 0
@@ -227,7 +233,10 @@ def initial_loading(lT: LineageTree, scaling=False) -> namedtuple:
             c_id += 1
 
     here_to_lT = {v: k for k, v in lT_to_here.items()}
-    barycenter = data[:, 2:].mean(axis=0)
+    if recentering:
+        barycenter = data[:, 2:].mean(axis=0)
+    else:
+        barycenter = np.zeros(data[:, 2:].shape[1])
     data[:, 2:] -= barycenter
     data[:, 2:] = data[:, 2:] / scale
 
@@ -257,6 +266,7 @@ def initial_loading(lT: LineageTree, scaling=False) -> namedtuple:
             "default_colors",
             "cmap",
             "barycenter",
+            "scale",
             "last_c_of_track",
             "first_c_to_track",
             "rescaling_factor",
@@ -270,6 +280,7 @@ def initial_loading(lT: LineageTree, scaling=False) -> namedtuple:
         default_colors=default_colors,
         cmap=cmap,
         barycenter=barycenter,
+        scale=scale,
         last_c_of_track=last_c_of_track,
         first_c_to_track=first_c_to_track,
         rescaling_factor=scale,
@@ -363,7 +374,7 @@ def layer_preparation(
         the LineageTree has meshes.
     """
     initial_spatial_data = initial_loading(
-        lT, parameters.get("rescale", False)
+        lT, parameters.get("rescale"), parameters.get("recenter", True)
     )
 
     if Path(points_layer_name).exists():
@@ -446,9 +457,7 @@ def layer_preparation(
 
         for node_id, mesh in lT.mesh.items():
             root_node_id = dict_successors_to_roots.get(node_id, node_id)
-            root_index = (
-                list(initial_spatial_data.roots).index(root_node_id) + 1
-            )
+            root_index = list(root_nodes_ids).index(root_node_id) + 1
             num_vertices = mesh["vertices"].shape[0]
 
             # Store vertex range for this node
@@ -470,6 +479,7 @@ def layer_preparation(
         # as barycenters are inferred from meshes centroids, which won't
         # necessarily coincide for different mesh files from the same embryo.
         all_vertices[:, 1:] -= initial_spatial_data.barycenter
+        all_vertices[:, 1:] /= initial_spatial_data.scale
 
         napari_surface = (all_vertices, all_faces)
 

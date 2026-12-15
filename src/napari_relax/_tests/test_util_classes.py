@@ -181,6 +181,7 @@ class TestDialogs:
             "divisor": 12,
             "time_r": 5.0,
             "rescale": True,
+            "recenter": False,
             "resave": True,
         }
 
