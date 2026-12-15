@@ -300,6 +300,119 @@ class TestQuantitative:
         quantitative.reset_button_pr()
         assert not emitted
 
+    def test_canvas_colorbar_overlay(self, quantitative, lt_layer):
+        assert not lt_layer.face_colorbar.visible
+        assert not lt_layer._overlays["layer_name"].visible
+
+        recolor(quantitative, "volume", {1: 0.5, 2: 2.5})
+
+        assert lt_layer.face_colorbar.visible
+        assert lt_layer.face_colorbar.position == "bottom_right"
+        assert lt_layer.face_colorbar.size[1] > lt_layer.face_colorbar.size[0]
+        assert lt_layer._overlays["layer_name"].visible
+        assert lt_layer._overlays["layer_name"].position == "bottom_right"
+        assert (
+            lt_layer.face_colormap.name
+            == quantitative.colorbox.get_cmap().name
+        )
+        assert lt_layer.face_contrast_limits == (0.5, 2.5)
+
+        quantitative.canvas_colorbar_checkbox.setChecked(False)
+        assert not lt_layer.face_colorbar.visible
+        assert not lt_layer._overlays["layer_name"].visible
+        quantitative.canvas_colorbar_checkbox.setChecked(True)
+        assert lt_layer.face_colorbar.visible
+        assert lt_layer._overlays["layer_name"].visible
+
+        quantitative.reset_button_pr()
+        assert not lt_layer.face_colorbar.visible
+        assert not lt_layer._overlays["layer_name"].visible
+        assert "node_recolor_colorbar" not in lt_layer.metadata
+
+    def test_canvas_colorbar_checkbox_follows_active_layer(
+        self, quantitative, lt_layer, viewer
+    ):
+        recolor(quantitative, "volume", {1: 1.0, 2: 5.0})
+        quantitative.canvas_colorbar_checkbox.setChecked(False)
+        assert not lt_layer.face_colorbar.visible
+
+        other_lt = make_lineage_tree()
+        other_lt.speed = {1: 1.0, 2: 2.0}
+        other = add_lt_layer(viewer, other_lt, "other")
+        viewer.layers.selection.active = other
+        quantitative.canvas_colorbar_checkbox.setChecked(True)
+
+        viewer.layers.selection.active = lt_layer
+        assert not quantitative.canvas_colorbar_checkbox.isChecked()
+
+    def test_attribute_change_populates_min_max(self, quantitative):
+        quantitative.lT.volume = {1: 2.0, 2: 8.5, 3: 4.0}
+        quantitative.lT.speed = {1: -3.0, 2: 1.0}
+        quantitative.layer_change()
+
+        assert quantitative.min_input.text() == ""
+        assert quantitative.max_input.text() == ""
+        assert quantitative.data_range_label.text() == ""
+
+        quantitative.selected_attribute.setCurrentText("volume")
+        assert quantitative.min_input.text() == "2.0"
+        assert quantitative.max_input.text() == "8.5"
+        assert quantitative.data_range_label.text() == "Data range: [2, 8.5]"
+
+        quantitative.selected_attribute.setCurrentText("speed")
+        assert quantitative.min_input.text() == "-3.0"
+        assert quantitative.max_input.text() == "1.0"
+        assert quantitative.data_range_label.text() == "Data range: [-3, 1]"
+
+        quantitative.selected_attribute.setCurrentText("None")
+        assert quantitative.min_input.text() == ""
+        assert quantitative.max_input.text() == ""
+        assert quantitative.data_range_label.text() == ""
+
+    def test_manual_min_max_clamps_and_updates_colorbar(
+        self, quantitative, lt_layer
+    ):
+        quantitative.lT.volume = {1: 0.0, 2: 5.0, 3: 10.0}
+        quantitative.layer_change()
+        quantitative.selected_attribute.setCurrentText("volume")
+        quantitative.min_input.setText("2")
+        quantitative.max_input.setText("8")
+        quantitative.generate_colors()
+
+        # Value 0 is below min (2) -> clamped to 0.0; 5 is mid -> 0.5; 10 above max (8) -> 1.0
+        np.testing.assert_allclose(
+            colors_of(lt_layer, [1])[0],
+            self.cmap(quantitative, 0.0),
+            atol=1e-6,
+        )
+        np.testing.assert_allclose(
+            colors_of(lt_layer, [2])[0],
+            self.cmap(quantitative, 0.5),
+            atol=1e-6,
+        )
+        np.testing.assert_allclose(
+            colors_of(lt_layer, [3])[0],
+            self.cmap(quantitative, 1.0),
+            atol=1e-6,
+        )
+        assert lt_layer.face_contrast_limits == (2.0, 8.0)
+
+    def test_inverted_min_max_warns(self, quantitative, lt_layer, monkeypatch):
+        messages = []
+        monkeypatch.setattr(
+            node_based_recoloring, "show_warning", messages.append
+        )
+        quantitative.lT.volume = {1: 1.0, 2: 5.0}
+        quantitative.layer_change()
+        quantitative.selected_attribute.setCurrentText("volume")
+        before = lt_layer.face_color.copy()
+        quantitative.min_input.setText("10")
+        quantitative.max_input.setText("2")
+        quantitative.generate_colors()
+
+        assert messages == ["Min must be less than or equal to Max."]
+        np.testing.assert_allclose(lt_layer.face_color, before)
+
 
 def test_recoloring_widget_tabs(qtbot, viewer):
     widget = RecoloringWidget(viewer)
