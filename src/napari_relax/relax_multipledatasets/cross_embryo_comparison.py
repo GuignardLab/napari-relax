@@ -232,7 +232,7 @@ class CrossClustermap(LayerCorrectorTreeProducer):
                 self.manager.lineagetrees[lineagetree_name],
                 lineagetree_name + ".lT",
                 no_graph=True,
-                parameters={"scaling": False},
+                parameters={"rescale": False, "recenter": False},
             )[0]
             data[1]["metadata"]["name_for_manager"] = lineagetree_name
             self.viewer.add_points(data[0], **data[1])
@@ -241,7 +241,7 @@ class CrossClustermap(LayerCorrectorTreeProducer):
             self.manager.lineagetrees[lineagetree_name],
             lineagetree_name + ".lT",
             no_graph=True,
-            parameters={"scaling": False},
+            parameters={"rescale": False, "recenter": False},
         )[0]
 
         data[1]["metadata"]["name_for_manager"] = lineagetree_name
