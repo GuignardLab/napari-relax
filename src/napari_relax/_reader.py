@@ -208,6 +208,11 @@ def initial_loading(
     lT.spatial_resolution = 1 / scale
     # Pre-calculate total number of cells
     total_cells = sum(len(track) for track in tracks)
+    if not hasattr(lT, "pos") or not lT.pos:
+        raise AttributeError(
+            "Failed to import file. Positions are nonexistent or empty."
+        )
+
     shape_of_pos = len(lT.pos[next(iter(lT.pos))])
     # Pre-allocate arrays
     data = np.zeros(
@@ -365,7 +370,8 @@ def layer_preparation(
         If True, skip building the Lineage Viewer graphs, by default
         False.
     parameters : dict, optional
-        Loading parameters: ``rescale`` (bool) and ``divisor`` (int).
+        Loading parameters: ``rescale`` (bool), ``divisor`` (int) and
+        ``recentering``.
 
     Returns
     -------

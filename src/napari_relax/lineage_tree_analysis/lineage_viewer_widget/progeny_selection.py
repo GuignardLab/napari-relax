@@ -174,13 +174,6 @@ class ProgenySelection(LayerCorrectorTreeProducer):
             self.canvas.selected_nodes.clear()
             active_layer.refresh()
 
-            bridge = InteractionBridge.get_bridge_for_layer(active_layer)
-            if bridge is None:
-                bridge = InteractionBridge.create_bridge_for_points_layer(
-                    self.viewer, active_layer
-                )
-            self.bridge = bridge
-
             # Use InteractionBridge to find node in any layer
             result = self.bridge.find_node_at_position(
                 event.position, event.view_direction, event.dims_displayed

@@ -70,7 +70,8 @@ class LayerAdapter(ABC):
         """Restore all nodes to be visible without affecting selection."""
 
     def get_node_at_position(
-        self, position: np.ndarray, time: int
+        self,
+        position: np.ndarray,
     ) -> int | None:
         """Get the node ID at the given position and time.
 
@@ -154,7 +155,6 @@ class PointsAdapter(LayerAdapter):
     def get_node_at_position(
         self,
         position: np.ndarray,
-        time: int | None = None,
         view_direction: np.ndarray | None = None,
         dims_displayed: np.ndarray | list[int] | None = None,
     ) -> int | None:
@@ -601,9 +601,9 @@ class InteractionBridge:
         Returns tuple of (layer, node_idx, node_id) if found, None otherwise.
         Prioritizes: Points > Surface > Tracks
         """
-        assert self.viewer
+        if not hasattr(self, "viewer"):
+            raise Warning("No viewer found.")
 
-        time = position[0]
         dims = (
             list(dims_displayed)
             if dims_displayed is not None
@@ -621,12 +621,11 @@ class InteractionBridge:
                 elif isinstance(adapter, PointsAdapter):
                     result = adapter.get_node_at_position(
                         position,
-                        time=time,
                         view_direction=view_direction,
                         dims_displayed=dims,
                     )
                 else:
-                    result = adapter.get_node_at_position(position, time)
+                    result = adapter.get_node_at_position(position)
 
                 if result is not None:
                     return (
