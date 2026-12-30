@@ -478,7 +478,6 @@ class TracksAdapter(LayerAdapter):
             self.layer.refresh()
 
 
-
 class InteractionBridge:
     """
     Coordinator for multi-layer lineage interactions with state management.
@@ -681,6 +680,9 @@ class InteractionBridge:
                         adapter.layer,
                         result,
                     )  # (layer, node_id)
+        for layer_type in ["points", "surface", "tracks"]:
+            if layer_type in self.adapters:
+                self.adapters[layer_type]
         return None
 
     def get_registered_layers(self) -> list[str]:
